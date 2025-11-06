@@ -24,31 +24,22 @@ namespace HtmlSerializer
             Children = new List<HtmlElement>();
         }
 
-        // ⬇️ פונקציית Descendants (איטרטיבית באמצעות Queue)
-        /// <summary>
-        /// מחזירה רשימה שטוחה של כל צאצאי האלמנט (מכל הדורות) בשיטה איטרטיבית.
-        /// </summary>
+
         public IEnumerable<HtmlElement> Descendants()
         {
-            // 1. יצירת Queue
             var queue = new Queue<HtmlElement>();
-            // דוחפים את האלמנט הנוכחי
             queue.Enqueue(this);
 
-            // 2. לולאת While כל זמן שהתור לא ריק
             while (queue.Count > 0)
             {
-                // שלוף את האוביקט שבתחילת התור
                 var element = queue.Dequeue();
 
-                // 3. הוסיפו אותו לרשימה (yield return מאפשר זרימה איטרטיבית)
-                // (הערה: אין להחזיר את האלמנט הנוכחי עצמו בשלב זה, רק את צאצאיו)
+
                 if (element != this)
                 {
                     yield return element;
                 }
 
-                // 4. רוצי בלולאה על הבנים של האוביקט והוסיפו אותם לתור
                 foreach (var child in element.Children)
                 {
                     queue.Enqueue(child);
@@ -56,10 +47,6 @@ namespace HtmlSerializer
             }
         }
 
-        // ⬆️ פונקציית Ancestors
-        /// <summary>
-        /// מחזירה רשימה שטוחה של כל אבות האלמנט (מכל הדורות).
-        /// </summary>
         public IEnumerable<HtmlElement> Ancestors()
         {
             var current = Parent;

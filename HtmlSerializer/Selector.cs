@@ -9,38 +9,38 @@ namespace HtmlSerializer
 {
     internal class Selector
     {
-        // מאפיינים: מייצגים את הקריטריונים של הסלקטור הנוכחי
+        // Properties representing the criteria of the current selector
         public string TagName { get; set; }
         public string Id { get; set; }
         public List<string> Classes { get; set; } = new List<string>();
 
-        // מאפייני ההיררכיה: יוצרים עץ בינארי מנוון
+        // Hierarchy properties: creates a degenerate binary tree structure
         public Selector Parent { get; set; }
-        public Selector Child { get; set; } // האב מחפש את הבן ברמת העומק הבאה (רווח)
+        public Selector Child { get; set; } // Parent searches for child at next depth level (space separator)
 
         /// <summary>
-        /// ממיר מחרוזת שאילתה (Selector String) לעץ אובייקטי Selector.
+        /// Converts a selector query string into a Selector object tree.
         /// </summary>
         public static Selector FromString(string selectorString)
         {
-            // 1. פירוק לפי רווחים (מציין חיפוש בדורות הבאים/עומק)
+            // Split by spaces (indicates search in next generations/depth)
             var depthSelectors = selectorString.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
-            // יצירת אוביקט שורש, שהוא ה-Selector שיוחזר
+            // Create the root selector object to be returned
             Selector rootSelector = new Selector();
             Selector currentSelector = rootSelector;
 
             foreach (var selectorPart in depthSelectors)
             {
-                // 2. פרק את המחרוזת לחלקים לפי המפרידים # ו- . (נקודה)
-                // Regex לפרמוט: מזהה חלקים המופרדים ע"י # או . ושומר את המפריד.
+                // Parse the string into parts using # and . separators
+                // Regex format: identifies parts separated by # or . and preserves the separator
                 var parts = Regex.Split(selectorPart, @"([#\.])").Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
 
-                // 3. עדכון מאפייני הסלקטור הנוכחי
+                // Update the current selector's properties
                 for (int i = 0; i < parts.Count; i++)
                 {
                     var part = parts[i];
-                    if (i == 0 || parts[i - 1] == ".") // שם תגית (חלק ראשון) או המשך של חלקים צמודים
+                    if (i == 0 || parts[i - 1] == ".") // Tag name (first part) or continuation of adjacent parts
                     {
                         if (part.StartsWith("#"))
                         {
@@ -50,18 +50,18 @@ namespace HtmlSerializer
                         {
                             currentSelector.Classes.Add(part.Substring(1));
                         }
-                        else if (HtmlHelper.Instance.HtmlTags.Contains(part)) // בדיקה האם שם תקין של תגית
+                        else if (HtmlHelper.Instance.HtmlTags.Contains(part)) // Check if it's a valid tag name
                         {
                             currentSelector.TagName = part;
                         }
                         else
                         {
-                            // התעלמות מחלק לא חוקי
+                            // Ignore invalid parts
                         }
                     }
                 }
 
-                // 4. יצירת Selector חדש עבור הרמה הבאה (אם יש עוד חלקים בשאילתה)
+                // Create a new selector for the next level (if there are more parts in the query)
                 if (selectorPart != depthSelectors.Last())
                 {
                     var nextSelector = new Selector();
@@ -75,23 +75,23 @@ namespace HtmlSerializer
         }
 
         /// <summary>
-        /// בודק האם אלמנט HTML נתון עונה לקריטריונים של הסלקטור הנוכחי.
+        /// Checks if a given HTML element meets the criteria of the current selector.
         /// </summary>
         public bool Matches(HtmlElement element)
         {
-            // בדיקת שם התגית
+            // Check tag name
             if (TagName != null && !element.Name.Equals(TagName, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
 
-            // בדיקת ID
+            // Check ID
             if (Id != null && !Id.Equals(element.Id, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
 
-            // בדיקת כל ה-Classes הנדרשים
+            // Check that all required classes are present
             if (Classes.Any() && !Classes.All(c => element.Classes.Contains(c, StringComparer.OrdinalIgnoreCase)))
             {
                 return false;

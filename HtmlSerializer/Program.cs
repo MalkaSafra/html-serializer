@@ -13,7 +13,7 @@ async Task<string> Load(string url)
 
 void ParseAttributes(string attributes, HtmlElement element)
 {
-    // תיקון: כל ה-Regex בשורה אחת כדי למנוע פרשנות שגויה של שבירות שורה
+    // Updated regex pattern to handle all attribute formats properly
     var attributeRegex = new Regex(@"(?<key>[a-zA-Z0-9_-]+)\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^>\s/]*))|(?<key>[a-zA-Z0-9_-]+)", RegexOptions.Compiled);
     var matches = attributeRegex.Matches(attributes);
     foreach (Match match in matches)
@@ -23,21 +23,21 @@ void ParseAttributes(string attributes, HtmlElement element)
 
         if (string.IsNullOrEmpty(key)) continue;
 
-        // אם אין ערך, זהו Attribute בוליאני (למשל: <input disabled>)
+        // Handle boolean attributes (like <input disabled>)
         if (string.IsNullOrEmpty(match.Groups["value"].ToString()))
         {
-            value = key; // או string.Empty, תלוי במימוש
+            value = key; // Set value to key name for boolean attributes
         }
 
         element.Attributes[key] = value;
 
-        // טיפול מיוחד ב-class
+        // Special handling for class attribute
         if (key.Equals("class", StringComparison.OrdinalIgnoreCase))
         {
-            // פירוק לחלקים לפי רווח
+            // Split class names by spaces
             element.Classes.AddRange(value.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
         }
-        // טיפול מיוחד ב-id
+        // Special handling for id attribute
         else if (key.Equals("id", StringComparison.OrdinalIgnoreCase))
         {
             element.Id = value;
@@ -53,20 +53,20 @@ HtmlElement Parse(string html)
     var tagRegex = new Regex(@"<(\/?)(\w+)([^>]*)>", RegexOptions.Singleline | RegexOptions.IgnoreCase);
     var matches = tagRegex.Matches(html);
 
-    // 💡 3. הגדרת אלמנט השורש
+    // Set up the root element and parsing state
     HtmlElement Root = new HtmlElement("Root");
     HtmlElement CurrentElement = Root;
     int lastIndex = 0;
 
     foreach (Match match in matches)
     {
-        // א. טיפול בטקסט פנימי (InnerHtml) שנמצא לפני התגית
+        // Handle inner text content that appears before the tag
         if (match.Index > lastIndex)
         {
             var innerHtml = html.Substring(lastIndex, match.Index - lastIndex).Trim();
             if (!string.IsNullOrEmpty(innerHtml))
             {
-                // הוספת InnerHtml לאלמנט הנוכחי (לאלמנט הפותח האחרון)
+                // Add inner HTML to the current element
                 if (CurrentElement.InnerHtml == null)
                     CurrentElement.InnerHtml = innerHtml;
                 else
@@ -74,62 +74,58 @@ HtmlElement Parse(string html)
             }
         }
 
-        // ב. פירוק וטיפול בתגית
+        // Parse and handle the tag
         var isClosing = match.Groups[1].Value == "/";
-        var tagName = match.Groups[2].Value.ToLower(); // שימוש ב-ToLower לשמות תגיות
+        var tagName = match.Groups[2].Value.ToLower(); // Use lowercase for tag names
         var attributesString = match.Groups[3].Value.Trim();
 
-        // -------------------------------------
-        // 🚨 לוגיקת סגירת תגית (</tag>)
-        // -------------------------------------
+        // Handle closing tags (</tag>)
         if (isClosing)
         {
             if (CurrentElement.Parent != null)
             {
-                // ניתן להוסיף בדיקה ש-tagName תואם ל-CurrentElement.Name, אך לצורך פשטות נמשיך הלאה
+                // Move up to parent element (could add validation for matching tag names)
                 CurrentElement = CurrentElement.Parent;
             }
-            // אם Parent == null, האלמנט הנוכחי הוא השורש ואין לאן לעלות.
+            // If Parent is null, we're at the root and can't go higher
         }
 
-        // -------------------------------------
-        // 📝 לוגיקת תגית פותחת (<tag...>)
-        // -------------------------------------
-        else if (HtmlHelper.Instance.HtmlTags.Contains(tagName)) // (יש להניח ש-HtmlHelper ממולא נכון)
+        // Handle opening tags (<tag...>)
+        else if (HtmlHelper.Instance.HtmlTags.Contains(tagName)) // Verify it's a valid HTML tag
         {
             HtmlElement newElement = new HtmlElement(tagName);
 
             CurrentElement.Children.Add(newElement);
             newElement.Parent = CurrentElement;
 
-            // ג. פרק את ה-Attributes
+            // Parse the attributes
             ParseAttributes(attributesString, newElement);
 
-            // ד. בדיקת סגירה עצמית (Self-Closing)
-            bool isVoidTag = HtmlHelper.Instance.HtmlVoidTags.Contains(tagName); // כמו img, br
-            bool endsWithSlash = attributesString.EndsWith("/"); // תחביר XHTML/Self-closing
+            // Check if this is a self-closing tag
+            bool isVoidTag = HtmlHelper.Instance.HtmlVoidTags.Contains(tagName); // Like img, br
+            bool endsWithSlash = attributesString.EndsWith("/"); // XHTML/Self-closing syntax
 
             bool isSelfClosing = isVoidTag || endsWithSlash;
             newElement.IsSelfClosing = isSelfClosing;
 
-            // עדכון האלמנט הנוכחי (רק אם זו לא תגית סוגרת-עצמית)
+            // Update current element (only if it's not self-closing)
             if (!isSelfClosing)
             {
                 CurrentElement = newElement;
             }
         }
 
-        // עדכון המיקום האחרון
+        // Update the position after processing this match
         lastIndex = match.Index + match.Length;
     }
 
-    // 5. טיפול ב-InnerHtml אחרי התגית האחרונה
+    // Handle any remaining inner HTML after the last tag
     if (html.Length > lastIndex)
     {
         var innerHtml = html.Substring(lastIndex).Trim();
         if (!string.IsNullOrEmpty(innerHtml))
         {
-            // אם נשאר טקסט בסוף, נוסיף אותו לאלמנט שעדיין פתוח (ה-CurrentElement הסופי)
+            // Add remaining text to the current element
             if (CurrentElement.InnerHtml == null)
                 CurrentElement.InnerHtml = innerHtml;
             else
@@ -145,7 +141,7 @@ HtmlElement Parse(string html)
 HtmlElement root = Parse(html);
 string selector2String = "div p";
 Selector selector2 = Selector.FromString(selector2String);
-Console.WriteLine($"\n--- 🔎 queiry 2: {selector2String} ---");
+Console.WriteLine($"\n--- Search query: {selector2String} ---");
 var results2 = root.FindElements(selector2);
 
 PrintResults(results2);
@@ -154,14 +150,14 @@ static void PrintResults(List<HtmlElement> elements)
 {
     if (elements == null || !elements.Any())
     {
-        Console.WriteLine("elements not found");
+        Console.WriteLine("No elements found");
         return;
     }
 
-    Console.WriteLine($" {elements.Count}elements found ");
+    Console.WriteLine($"Found {elements.Count} elements");
     foreach (var el in elements)
     {
-        // הדפסה נוחה לזיהוי
+        // Create a readable tag representation
         string tagInfo = $"<{el.Name}";
         if (!string.IsNullOrEmpty(el.Id)) tagInfo += $" id='{el.Id}'";
         if (el.Classes.Any()) tagInfo += $" class='{string.Join(" ", el.Classes)}'";
